@@ -1,0 +1,7 @@
+*.exe
+*.dll
+*.ini
+*.bak
+*.log
+__pycache__/
+*_launch.txt
