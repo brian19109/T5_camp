@@ -57,6 +57,9 @@ super\build.bat
 - `super/launcher.cpp`：啟動遊戲、注入、卸載
 - `super/resolve_check.cpp`：離線檢查，不用開遊戲就能看某個版本找不找得到
 - `src/camp.h`：特徵碼搜尋和改指令的共用程式
+- `src/injector.cpp`：單純的注入器，載入防護模組用
+- `blue/guard.cpp`：防護模組，說明在下面
+- `blue/attack_external.py`、`blue/attack_parent.py`：拿來測防護的兩種攻擊
 - `super/test_*`、`tools/`：測試用的 script，需要 Python 和 Pillow
 
 想看某個執行檔的 19 個位址：
@@ -64,6 +67,43 @@ super\build.bat
 ```
 super\resolve_check.exe --list <遊戲執行檔> [其他版本 ...]
 ```
+
+## 防護模組
+
+`blue/` 是換到遊戲方的角度寫的，看前面這種工具要怎麼擋、怎麼抓。做成 `guard.dll` 先載入遊戲，當作遊戲自己的一部分，全部是 user mode，沒有用 driver，也沒有改遊戲檔案。
+
+```
+blue\build.bat
+```
+
+開好遊戲之後，把要開的功能寫進 `blue\guard.cfg`，用空白隔開，再載入：
+
+```
+cd blue
+echo watch dacl cig> guard.cfg
+.\injector.exe guard.dll
+```
+
+- `dacl`：拿掉別的程式對遊戲的寫入權限
+- `cig`：只准再載入微軟簽章的 DLL
+- `acg`：不准再產生或修改可執行的記憶體
+- `watch`：偵測，發現異常就寫進 `guard.log`，並在視窗標題加上 `MODIFIED RUN`
+
+實測的結果，每次只開一種：
+
+| 攻擊 | dacl | cig | acg |
+|---|---|---|---|
+| 注入改程式碼的 DLL | 擋下 | 擋下 | 擋下 |
+| 注入 CampSuper | 擋下 | 擋下 | 擋下 |
+| 注入只用硬體斷點的 DLL | 擋下 | 擋下 | 擋不住 |
+| 從外部改記憶體 | 擋下 | 擋不住 | 擋不住 |
+| 附加 debugger | 擋下 | 擋不住 | 擋不住 |
+
+`dacl` 不是萬用的。遊戲如果是外掛自己啟動的，一開始就會拿到完整權限的 handle，之後再改也收不回來，`attack_parent.py` 就是示範這件事。以系統管理員執行又開了 `SeDebugPrivilege` 的程式也能略過它，這個沒有測。
+
+這只是原型，數值檢查（命數、時間）的位址只認 2.3.2，`injector.exe` 也只找 `cdogs-sdl_no_rebase.exe` 這個檔名。
+
+![只注入一個沒有改程式碼的 DLL，標題還是被標成 MODIFIED RUN](docs/blue_tainted.png)
 
 ## 已知的限制
 
