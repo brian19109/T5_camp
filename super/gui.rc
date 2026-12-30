@@ -1,0 +1,3 @@
+#include <windows.h>
+TOOL RCDATA "CampSuper.dll"
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "gui.manifest"

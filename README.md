@@ -6,21 +6,13 @@ C-Dogs SDL 的逆向練習作品。命數、時間、血量、子彈、衝刺五
 
 ![九項全開，紅框是看得到的敵人，橘框是牆後面的，藍點是路線](docs/super_all_on.png)
 
-## 編譯
-
-需要支援 C++17 的 x64 MinGW，我用的是 [w64devkit](https://github.com/skeeto/w64devkit)。g++ 在 PATH 裡就直接執行：
-
-```
-super\build.bat
-```
-
-不在的話先設定位置，例如 `set W64DEVKIT=D:\tools\w64devkit`。
-
 ## 怎麼用
 
-執行 `super\CampSuper.exe`。第一次會請你選遊戲的執行檔，之後記在 `CampSuper.ini`。它會打開遊戲，等視窗出現後注入，進關卡就看得到選單。遊戲已經開著的話，會直接注入到那個遊戲。
+下載 [dist/CampSuper.exe](dist/CampSuper.exe)，雙擊打開，按「開始」。它會自己找遊戲、打開、套用，找不到才會請你選一次，之後會記住。只有這一個檔案，不用安裝，也不用系統管理員權限。
 
-防毒軟體可能會攔，因為它用的是 `CreateRemoteThread` 注入。
+![視窗版，按鈕亮起來就是開著](docs/gui.png)
+
+按完會自動切回遊戲，暫停選單還開著的話會幫忙關掉（2.0.0 沒有這個選單，要自己按 X 繼續）。也可以不管視窗，直接在遊戲裡按鍵盤：
 
 | 按鍵 | 功能 |
 |---|---|
@@ -33,9 +25,22 @@ super\build.bat
 | F12 | 全部打開，再按一次全部關掉 |
 | Home | 隱藏選單 |
 
-卸載是 `CampSuper.exe --eject`，遊戲會恢復原狀，不用重開。
+視窗上的「卸載」會把遊戲還原，不用重開。防毒軟體可能會攔，因為它用的是 `CreateRemoteThread` 注入，跟惡意程式用的方法一樣。
 
 ![按住 R 倒流中](docs/super_rewind.png)
+
+## 編譯
+
+需要支援 C++17 的 x64 MinGW，我用的是 [w64devkit](https://github.com/skeeto/w64devkit)。g++ 在 PATH 裡就直接執行：
+
+```
+super\build.bat
+src\build.bat
+```
+
+前面是一鍵工具，後面是五題各自的 DLL 和注入器，會放在 `bin`。
+
+g++ 不在 PATH 的話先設定位置，例如 `set W64DEVKIT=D:\tools\w64devkit`。
 
 ## 支援的版本
 
@@ -54,19 +59,29 @@ super\build.bat
 - `super/super.cpp`：改接遊戲的 `call`、五個修改、追蹤子彈、慢動作、透視和選單
 - `super/rewind.h`：時間倒流
 - `super/autopilot.h`：自動破關，找路、選目標、決定按鍵
-- `super/launcher.cpp`：啟動遊戲、注入、卸載
+- `super/gui.cpp`：視窗版，DLL 包在裡面。`super/launcher.cpp` 是指令版，給測試用
+- `super/inject.h`：找遊戲、注入、卸載
 - `super/resolve_check.cpp`：離線檢查，不用開遊戲就能看某個版本找不找得到
-- `src/camp.h`：特徵碼搜尋和改指令的共用程式
-- `src/injector.cpp`：單純的注入器，載入防護模組用
+- `src/q1_lives.cpp` 到 `src/q5_slide.cpp`：五題各自的 DLL，`src/camp.h` 是共用的特徵碼搜尋和改指令，`src/injector.cpp` 是注入器
+- `extra/x1_overlay.cpp`：用硬體斷點畫透視的 DLL，不改任何一個 byte 的程式碼
+- `tools/memscan.py`：只讀不寫的記憶體掃描器，用來從畫面上的數字找位址
+- `tools/field_proof.py`：工具用到的 38 項結構資料，每一項都從反組譯印出對應的指令並檢查
 - `blue/guard.cpp`：防護模組，說明在下面
 - `blue/attack_external.py`、`blue/attack_parent.py`：拿來測防護的兩種攻擊
-- `super/test_*`、`tools/`：測試用的 script，需要 Python 和 Pillow
+- `evidence/log/`：報告裡引用到的幾份執行紀錄
+- `super/test_*`、`tools/`：測試用的 script，需要 Python、Pillow 和 numpy
 
 想看某個執行檔的 19 個位址：
 
 ```
 super\resolve_check.exe --list <遊戲執行檔> [其他版本 ...]
 ```
+
+## 位址是怎麼來的
+
+程式裡沒有寫死位址，全部在注入的當下從遊戲的執行檔找出來：先找錯誤訊息的字串，看哪條指令引用它，再從附近的指令讀出全域變數和結構的偏移。所以換一台電腦、換一個版本、有沒有開 ASLR 都一樣能用。找不到需要的東西就不會動遊戲。
+
+結構的欄位第一次是對照官方 source 寫的，後來只靠執行檔重新推了一遍，38 項都對得上。
 
 ## 防護模組
 
@@ -107,7 +122,8 @@ echo watch dacl cig> guard.cfg
 
 ## 已知的限制
 
-- 自動破關只跑過 Sand 前兩關，救人的任務有寫但沒有測
+- 只在自己的電腦上測過
+- 自動破關只跑過 Sand 前三關，第三關要開無敵才過得了，救人的任務有寫但沒有測
 - 倒流不包含門的開關、血跡和敵人腦中的想法，所以倒流之後敵人不一定會做一樣的事
 - 槍口前面沒有空間的時候，子彈來不及轉彎，追蹤不會有作用
 - 透視和導航只支援單人，分割畫面不會顯示

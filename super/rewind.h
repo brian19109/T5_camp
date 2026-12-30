@@ -48,7 +48,7 @@ static void Apply(const Snap &s) {
     }
     size_t at = 0;                                                                                            // 3. 子彈數另外存在別塊記憶體
     Each(G.actor, [&](uint8_t *a, Thing &) { CArray &m = At<CArray>(a, G.aAmmo); const size_t n = m.size * m.elem; if (m.data && at + n <= s.ammo->size()) { memcpy(m.data, &(*s.ammo)[at], n); at += n; } });
-    for (int i = 0; i < 4; ++i) Each(*Ents(i), [](uint8_t *, Thing &t) { const V2f p = t.Pos, l = t.LastPos; if (p.x < 0 || p.y < 0) return; t.Pos = {-1, -1}; MapMove(t, p); t.LastPos = l; });   // 4. 用遊戲自己的函式放回地圖
+    for (int i = 0; i < 4; ++i) Each(*Ents(i), [](uint8_t *, Thing &t) { const V2f p = t.Pos, l = t.PrevPos; if (p.x < 0 || p.y < 0) return; t.Pos = {-1, -1}; MapMove(t, p); t.PrevPos = l; });   // 4. 用遊戲自己的函式放回地圖
     at = 0; EachPlayer([&](uint8_t *p) { if (at + 4 + P_KEEP > s.players->size()) return; memcpy(p, &(*s.players)[at], 4); memcpy(p + G.pLives, &(*s.players)[at + 4], P_KEEP); at += 4 + P_KEEP; });
     CArray &o = Objectives(); if (o.size * o.elem == s.goals->size()) memcpy(o.data, s.goals->data(), s.goals->size());
     MissionTime() = s.time; Global<int>(G.mission + 0x34) = s.pickup; MissionState() = s.state; Global<int>(G.mission + 4) = s.keys; g_realTime = s.real;

@@ -29,9 +29,12 @@ static std::vector<uint8_t> g_half;
 static void Grid(V2i body) {
     const V2i m = MapSize(); const int n = m.x * m.y, keys = Global<int>(G.mission + 4), W = m.x * 2 + 1, H = m.y * 2 + 1; CArray &access = Arr(G.map + 0x70);
     g_walk.assign(n, 0); g_half.assign(W * H, 0); Cover();
+    auto lock = [&](int i) { return (size_t)i < access.size && access.elem == 2 ? ((uint16_t *)access.data)[i] >> 8 & 15 : 0; };
     for (int i = 0; i < n; ++i) {
         if (!TileWalk(i)) continue;
-        g_walk[i] = 1; if ((size_t)i < access.size && access.elem == 2 && (((uint16_t *)access.data)[i] >> 8 & 15 & ~keys)) g_walk[i] = 0;      // 鎖住的門
+        g_walk[i] = 1; int need = lock(i); const int x = i % m.x, y = i / m.x;
+        if (!need && TileIsDoor(i)) for (int k : {x > 0 ? i - 1 : -1, x < m.x - 1 ? i + 1 : -1, y > 0 ? i - m.x : -1, y < m.y - 1 ? i + m.x : -1}) if (!need && k >= 0) need = lock(k);      // 門自己沒標鑰匙，就照遊戲的規則看左、右、上、下
+        if (need & ~keys) g_walk[i] = 0;                                      // 鎖住的門
     }
     Each(G.object, [&](uint8_t *o, Thing &t) {
         if (!(t.flags & THING_IMPASSABLE)) return;

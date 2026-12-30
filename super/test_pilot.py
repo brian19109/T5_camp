@@ -10,6 +10,6 @@ while time.time()-t0 < sec:
     if (g_, done, st) != last or time.time()-tp > 8:
         last = (g_, done, st); tp = time.time(); print(f'{tp-t0:5.1f}s 任務 ' + ' '.join(f'{names[t] if t < 5 else t}{d}/{r}' for t, d, r in g_) + f'  血量 {h} 命數 {i32(P()+0xE8)} 狀態 {st} 完成 {done}')
         if pic and any(d for _, d, _ in g_): shot(pic); pic = None
-    if done: print(f'過關，共 {time.time()-t0:.1f}s'); break
+    if done: win = all(d >= r for _, d, r in g_) and i32(P()+0xE8) > 0; print(f'{"過關" if win else "沒過，主角死了"}，共 {time.time()-t0:.1f}s'); break      # 死掉也會結束關卡，不能只看有沒有結束
     time.sleep(0.05)
 key('f8')

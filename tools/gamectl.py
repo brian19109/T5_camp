@@ -2,7 +2,7 @@
 用法: python gamectl.py <指令> [參數] [<指令> ...]
   key:NAME[*次數]   按一下        hold:NAME[+NAME]:秒   按住
   wait:秒           等待          shot:檔名.png         截圖
-  state             印出五題目標數值      addr   印出 Lives health ammo slideLock 的位址
+  state             印出五題目標數值      addr   印出 Lives health ammo cooldown 的位址
 """
 import ctypes as C, ctypes.wintypes as W, struct, sys, time, os
 from PIL import Image
@@ -78,7 +78,7 @@ def state():
         p = pl + i * 0x140; print(f' | P{i} actorUID={i32(p)} Lives={i32(p+0xE8)}', end='')
         if i32(p) >= 0:
             a = actor(i32(p))
-            if a: print(f' pos=({struct.unpack("<f", rd(a, 4))[0]:.0f},{struct.unpack("<f", rd(a+4, 4))[0]:.0f}) health={i32(a+0x190)} slideLock={i32(a+0x1B0)} ammo={[i32(u64(a+0x168)+4*j) for j in range(i32(a+0x178))]}', end='')
+            if a: print(f' pos=({struct.unpack("<f", rd(a, 4))[0]:.0f},{struct.unpack("<f", rd(a+4, 4))[0]:.0f}) health={i32(a+0x190)} cooldown={i32(a+0x1B0)} ammo={[i32(u64(a+0x168)+4*j) for j in range(i32(a+0x178))]}', end='')
     foes = [i32(a+0x190) for a in actors() if i32(a+0x78) < 0]
     print(f' | 敵人 {len(foes)} 名，總血量 {sum(max(0, x) for x in foes)}' if foes else '')
 if __name__ == '__main__':

@@ -1,4 +1,7 @@
 *.exe
+!dist/CampSuper.exe
+*.res
+bin/
 *.dll
 *.ini
 *.bak

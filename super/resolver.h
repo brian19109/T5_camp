@@ -109,6 +109,8 @@ struct Game {
     // 結構偏移
     int pUid = 0, pLives = 0, aHealth = 0, aPlayer = 0, aUid = 0, aAmmo = 0, aSlide = 0, hudObjectives = 0, aiClock = 0;
 
+    bool pauseMenu = false;                                                                      // 暫停時有沒有選單。2.0.0 沒有，畫 HUD 的第三個參數意思也不一樣
+
     struct Item { const char *name; bool ok; Rva where; };
     std::vector<Item> report;
     int found() const { int n = 0; for (auto &i : report) n += i.ok; return n; }
@@ -118,8 +120,9 @@ struct Game {
         auto add = [&](const char *n, bool ok, Rva w = 0) { report.push_back({n, ok, w}); };
         auto one = [](const std::vector<Rva> &v) { return v.size() == 1 ? v[0] : 0; };
 
+        pauseMenu = !m.refs("Resume", true).empty();
         Rva fRun = 0;
-        // 玩家死亡事件：ActorGetByUID -> PlayerDataGetByUID -> dec [rax+Lives]
+        // 玩家死亡事件：找角色 -> 找玩家 -> dec [rax+Lives]
         Rva fActor = 0, fPlayer = 0;
         for (Rva x : m.refs("Player has died too many times")) {
             auto d = m.find(x - 0x60, x, "FF 88 ?? ?? 00 00");                                  // dec [rax+Lives]
@@ -142,7 +145,7 @@ struct Game {
         }
         add("Actors", actor.array && aUid, actor.array);
 
-        // 四種「銷毀」函式長得一樣：lea rdx,[物件+thing] / lea rcx,[gMap] / call MapRemoveThing / mov byte [物件+inUse],0
+        // 四種「銷毀」函式長得一樣：lea rdx,[物件+thing] / lea rcx,[地圖] / call MapRemoveThing / mov byte [物件+inUse],0
         auto destroy = [&](const char *msg, Entity &e, bool wantArray) {
             for (Rva x : m.refs(msg)) {
                 auto w = m.find(x, x + 0xA0, "C6 8? ?? ?? 00 00 00"); if (w.empty()) continue;
@@ -189,7 +192,7 @@ struct Game {
         for (Rva x : m.refs("ammo_low", true)) { auto n = m.find(x - 0x90, x, "41 F7 D8"); if (!n.empty()) cAmmo = m.callers(m.callTarget(m.callAfter(n.back()))); }
         add("Ammo", !cAmmo.empty(), cAmmo.empty() ? 0 : m.callTarget(cAmmo[0]));
 
-        // 每回合更新：mov rax,[rbx+8] / add [rax+30h],esi 就是時間累加，所在函式即 GameUpdate
+        // 每回合更新：mov rax,[rbx+8] / add [rax+30h],esi 就是時間累加，所在函式就是每個 tick 的更新
         Rva t = one(m.find(m.text, m.textEnd, "48 8B 4? 08 01 ?? 30")), fUpdate = t ? m.root(t) : 0;
                 // 取陣列元素後檢查 inUse 的那個 call，就是迴圈開頭
         auto loopHead = [&](Rva fn, const Entity &e) -> Rva {
@@ -207,11 +210,11 @@ struct Game {
         }
         // 敵人 AI 有兩個迴圈：每 4 個 tick 思考一次，其他時候重複上一個指令。慢動作兩個都要攔，計時器也要一起變慢
         for (auto &c : up) for (Rva r : m.findIn(c.second, "83 78 ?? 00 7D")) if (m.at<uint8_t>(r + 2) == aPlayer) { if (Rva h = loopHead(c.second, actor)) if (h != cLoopActors) cLoopAi.push_back(h); break; }
-        if (fUpdate) for (Rva r : m.findIn(fUpdate, "29 91 ?? ?? 00 00")) { aiClock = m.at<int>(r + 2); break; }        // sub [rcx+aiUpdateCounter],edx
+        if (fUpdate) for (Rva r : m.findIn(fUpdate, "29 91 ?? ?? 00 00")) { aiClock = m.at<int>(r + 2); break; }        // sub [rcx+AI 計時器],edx
         if (fUpdate && !aiClock) for (Rva r : m.findIn(fUpdate, "8B 81 ?? ?? 00 00 2B C2 89 81 ?? ?? 00 00")) { aiClock = m.at<int>(r + 2); break; }   // 舊版：讀出、相減、寫回
         add("Bullets", bullet.array && bullet.inUse, bullet.array); add("Loops", cLoopActors && cLoopBullets && cLoopAi.size() == 2 && aiClock, cLoopActors);
 
-        // 玩家指令：SlideActor 的呼叫鏈往上就是 RunGameUpdate。新版中間隔一層 PlayerSpecialCommands，舊版直接內嵌
+        // 玩家指令：從衝刺的函式一路往上找誰呼叫它，就會到 RunGameUpdate。新版中間多一層，舊版直接內嵌
         if (cSlide.size() == 1) {
             const Rva up1 = m.root(cSlide[0]); cSpecial = one(m.callers(up1));
             const Rva run = cSpecial ? m.root(cSpecial) : up1;                        // mov edx,[rsi] / mov r8d,1 / mov rcx,actor / call CommandActor
@@ -219,10 +222,10 @@ struct Game {
             fRun = run;
         }
         add("Commands", cCommand, cCommand);
-        // GameUpdate 有兩個呼叫者，另一個是主選單背景的展示畫面，要選和玩家指令同一個函式的那個
+        // 每個 tick 的更新有兩個呼叫者，另一個是主選單背景的展示畫面，要選和玩家指令同一個函式的那個
         for (Rva c : fUpdate ? m.callers(fUpdate) : std::vector<Rva>()) if (fRun && m.root(c) == fRun) cUpdate = c;
         add("Update", cUpdate, fUpdate);
-        // 時間累加的前一個 call 是 HandleGameEvents，第一個參數就是事件佇列
+        // 時間累加的前一個 call 處理排隊的事件，第一個參數就是事件佇列
         if (t) for (Rva l : m.find(t - 12, t, "48 8D 0D ?? ?? ?? ?? E8")) events = m.ripTarget(l, 3, 7);
         add("Events", events, events);
 

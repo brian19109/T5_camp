@@ -13,5 +13,5 @@ def locks(t):
 l0 = i32(P()+0xE8); key('f1'); ck('F1 命數', i32(P()+0xE8) == 99, f'{l0} -> {i32(P()+0xE8)}')
 t0 = T(); key('f2'); time.sleep(0.6); a = T(); time.sleep(0.6); b = T(); key('f2'); time.sleep(0.1); c = T(); ck('F2 時間鎖定', all(420000 <= q < 420070 for q in (a, b)), f'{t0} -> {a}, {b}'); ck('F2 關閉後接回原本時間', t0 < c < t0+250, f'{t0} -> {c}')
 a0 = ammo(); hold(['x'], 0.6); a1 = ammo(); key('f4'); hold(['x'], 0.6); a2 = ammo(); key('f4'); print('SKIP F4 子彈（這個模式的武器不耗子彈）') if a0 == a1 else ck('F4 子彈', a1 == a2, f'關閉時 {[x-y for x, y in zip(a0, a1)]}，開啟時 {[x-y for x, y in zip(a1, a2)]}')
-x = locks(0.5); key('f5'); y = locks(0.5); key('f5'); ck('F5 衝刺', x > 40 and y == 0, f'slideLock 最大 {x} -> {y}')
+x = locks(0.5); key('f5'); y = locks(0.5); key('f5'); ck('F5 衝刺', x > 40 and y == 0, f'冷卻 最大 {x} -> {y}')
 key('f1'); print('失敗', bad); sys.exit(bad)

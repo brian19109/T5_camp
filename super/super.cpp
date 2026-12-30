@@ -23,6 +23,7 @@ static unsigned g_frame;
 static bool g_newRound = true; static int g_lastTime;
 static void SetLives() { EachPlayer([](uint8_t *p) { if (p[4] && At<int>(p, 0) >= 0) At<int>(p, G.pLives) = 99; }); }
 enum { LOCKED = 420000 };
+static void SetTime(int v) { if (MissionState() == 2) Global<int>(G.mission + 0x34) += v - MissionTime(); MissionTime() = v; }      // 過關倒數是拿 +34 記的起點來算，時間接回去的時候要一起移，不然會變成倒數五千多秒
 static void StartRound() { g_newRound = true; g_realTime = g_lastTime = MissionTime(); Rewind::Clear(); }
 static void AfterTick() {
     int &t = MissionTime();
@@ -79,7 +80,7 @@ static uint8_t *LoopBullet(uint64_t arr, uint64_t i) { auto b = (uint8_t *)oGet(
 static uint64_t MyUpdate(uint64_t data, uint64_t ticks, uint64_t sound, uint64_t x) {
     ++g_frame;
     if (MissionTime() < g_lastTime && MissionTime() < LOCKED) StartRound();                                  // 要在倒流之前檢查，不然剛換關卡就按 R 會把上一關的狀態倒進來
-    if (g_rewindKey && g_rewindOk && Rewind::Step()) { g_lastTime = MissionTime(); return 0; }              // 倒流時完全不執行原本的更新
+    if (g_rewindKey && g_rewindOk && Rewind::Step()) { if (!On(TIME)) SetTime(g_realTime); g_lastTime = MissionTime(); return 0; }      // 倒流時完全不執行原本的更新。F2 已經關掉的話，不能倒回鎖住的時間
     if (On(HOMING)) Homing();
     if (Skip()) At<int>((void *)data, G.aiClock) += (int)ticks;                                             // AI 每 4 個 tick 思考一次。敵人跳過的 tick 不能讓它倒數，不然兩個節奏錯開時敵人永遠不會思考
     const uint64_t r = oUpdate(data, ticks, sound, x);
@@ -105,9 +106,10 @@ static void DrawEsp(void *gfx, V2i res, int ox, int oy) {
     });
     for (int t : Pilot::Route()) Rect(gfx, t % m.x * TILE_W + TILE_W / 2 + ox - 1, t / m.x * TILE_H + TILE_H / 2 + oy - 1, 3, 3, RGBA(70, 200, 255, 220), true);
 }
-static void FollowWindow();
+static void FollowWindow(); static void ShowState();
+static unsigned g_huds; static bool g_paused;
 static uint64_t MyHud(uint8_t *hud, uint64_t a, uint64_t b, uint64_t c) {
-    FollowWindow();
+    FollowWindow(); ++g_huds; g_paused = G.pauseMenu && (uint8_t)b; ShowState();                 // 第三個參數是「暫停選單開著」
     const uint64_t r = oHud((uint64_t)hud, a, b, c);
     void *gfx = At<void *>(hud, 0x110); const V2i res = At<V2i>(gfx, 0xE0); uint8_t *camera = hud - 0x78; char s[64];
     int locals = 0; uint8_t *me = nullptr; EachPlayer([&](uint8_t *p) { if (p[4]) { ++locals; me = ActorByUid(At<int>(p, 0)); } });
@@ -164,7 +166,7 @@ static bool InstallHooks() {
 }
 static void Uninstall() {
     for (auto &s : g_sites) { DWORD p; VirtualProtect(s.at, 5, PAGE_EXECUTE_READWRITE, &p); *(int32_t *)(s.at + 1) = s.old; VirtualProtect(s.at, 5, p, &p); }
-    if (On(TIME)) MissionTime() = g_realTime;
+    if (On(TIME)) SetTime(g_realTime);
     g_sites.clear(); FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
 }
 
@@ -173,7 +175,7 @@ static void Toggle(int f, bool on) {
     if (!F[f].ok || F[f].on == on) return;
     F[f].on = on; Log("%s %s", F[f].label, on ? "ON" : "OFF");
     if (f == LIVES && on) { SetLives(); Rewind::PatchLives(99); }
-    if (f == TIME) { if (on) g_realTime = MissionTime(); else g_lastTime = MissionTime() = g_realTime; }    // 關掉時接回真正的時間
+    if (f == TIME) { if (on) g_realTime = MissionTime(); else { SetTime(g_realTime); g_lastTime = MissionTime(); } }    // 關掉時接回真正的時間
 }
 static bool OnKey(WPARAM k) {
     if (k >= VK_F1 && k < VK_F1 + FEATURES) { Toggle((int)(k - VK_F1), !F[k - VK_F1].on); return true; }
@@ -184,12 +186,17 @@ static bool OnKey(WPARAM k) {
 // 安裝和移除都透過視窗訊息在遊戲主執行緒上做。收訊息時一定不在更新或繪圖途中，不需要暫停執行緒。
 enum { WM_CAMP = WM_APP + 0x3C1 };
 static HWND g_wnd; static WNDPROC g_oldProc;
+// 把目前狀態掛在遊戲視窗上，外面的視窗版才知道哪些功能開著、遊戲是不是停在暫停選單（HUD 有在畫、更新沒有在跑）
+static void ShowState() {
+    uint64_t v = 1ull << 63 | (uint64_t)g_paused << 62 | (uint64_t)G.pauseMenu << 61; for (int i = 0; i < FEATURES; ++i) v |= (uint64_t)F[i].on << i | (uint64_t)F[i].ok << (i + 9);
+    SetPropW(g_wnd, L"CampSuperState", (HANDLE)(v | (uint64_t)(g_huds & 0xFFFFF) << 18 | (uint64_t)(g_frame & 0xFFFFF) << 38));
+}
 static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     const WNDPROC old = g_oldProc;
-    if (m == WM_CAMP) { if (w) return InstallHooks(); Uninstall(); SetWindowLongPtrW(h, GWLP_WNDPROC, (LONG_PTR)old); return 1; }
+    if (m == WM_CAMP) { if (w) { const bool ok = InstallHooks(); if (ok) ShowState(); return ok; } Uninstall(); RemovePropW(h, L"CampSuperState"); SetWindowLongPtrW(h, GWLP_WNDPROC, (LONG_PTR)old); return 1; }
     if (m == WM_KEYDOWN && w == 'R') g_rewindKey = true;
     if ((m == WM_KEYUP && w == 'R') || m == WM_KILLFOCUS) g_rewindKey = false;
-    if (m == WM_KEYDOWN && !(l & (1 << 30)) && OnKey(w)) return 0;
+    if (m == WM_KEYDOWN && !(l & (1 << 30)) && OnKey(w)) { ShowState(); return 0; }
     return CallWindowProcW(old, h, m, w, l);
 }
 static BOOL CALLBACK FindWnd(HWND w, LPARAM) {
@@ -220,7 +227,7 @@ static DWORD WINAPI Worker(LPVOID) {
         g_oldProc = (WNDPROC)GetWindowLongPtrW(g_wnd, GWLP_WNDPROC); SetWindowLongPtrW(g_wnd, GWLP_WNDPROC, (LONG_PTR)WndProc);
         DWORD_PTR r = 0; SendMessageTimeoutW(g_wnd, WM_CAMP, 1, 0, SMTO_NORMAL, 15000, &r); if (r) Log("installed, %d calls redirected", (int)g_sites.size()); else Log("nothing changed: %s", g_why);
         if (r) WaitForSingleObject(stop, INFINITE);
-        for (int i = 0; i < 5 && !g_sites.empty(); ++i) { SendMessageTimeoutW(g_wnd, WM_CAMP, 0, 0, SMTO_NORMAL, 3000, &r); if (!g_sites.empty()) Sleep(300); }
+        for (int i = 0; i < 5 && !g_sites.empty(); ++i) { FollowWindow(); SendMessageTimeoutW(g_wnd, WM_CAMP, 0, 0, SMTO_NORMAL, 3000, &r); if (!g_sites.empty()) Sleep(300); }
         if (!g_sites.empty()) { Log("could not restore the game, staying loaded"); CloseHandle(stop); return 0; }          // 還有 call 指向這裡，不能卸載
         if (!r && IsWindow(g_wnd) && (WNDPROC)GetWindowLongPtrW(g_wnd, GWLP_WNDPROC) == WndProc) SetWindowLongPtrW(g_wnd, GWLP_WNDPROC, (LONG_PTR)g_oldProc);
         Sleep(200);

@@ -1,0 +1,46 @@
+== 陣列
+  OK  14001CF57  add rbx,QWORD PTR [rdi]                                    +00        資料開頭
+  OK  14001CF4D  imul rbx,QWORD PTR [rdi+0x8]                               +08        一格多大
+  OK  14001CF15  cmp rbx,QWORD PTR [rdi+0x10]                               +10        有幾格
+== 地圖上的東西
+  OK  140063E56  movsd QWORD PTR [rsi+0x8],xmm0                             +00 → +08  座標換成前一個位置
+  OK  14005CD49  movss DWORD PTR [rdi+0x38],xmm0                            +10        子彈的速度，28 + 10 = 38
+  OK  14009CC93  mov DWORD PTR [rbp+0x20],esi                               +20        種類
+  OK  14009CC90  mov DWORD PTR [rbp+0x24],edi                               +24        編號
+  OK  14009CC96  mov QWORD PTR [rbp+0x18],rbx                               +18        碰撞大小
+  OK  14009CC9A  mov DWORD PTR [rbp+0x28],eax                               +28        旗標
+  OK  14007561E  mov DWORD PTR [rsp+0x40],0x1                               遮罩 1       旗標 1 = 擋路
+  OK  14005DCE9  mov QWORD PTR [rsp+0x70],0x2                               遮罩 2       旗標 2 = 擋子彈
+  OK  14004B180  test dl,0xf8                                               遮罩 F8      旗標 F8 = 任務目標
+== 四個陣列
+  OK  1400711C6  movzx eax,BYTE PTR [rcx+0x4b8]                             +4B8       角色在使用中
+  OK  14005D3A6  movzx eax,BYTE PTR [rcx+0x108]                             +108       子彈在使用中
+  OK  14008B0C4  movzx eax,BYTE PTR [rbx+0xf0]                              +F0        物件在使用中
+  OK  14006FB52  movzx eax,BYTE PTR [rdi+0xb1]                              +B1        撿取物在使用中
+  OK  140089F80  mov DWORD PTR [rsi+0x10],ecx                               +10        物件耐久度
+== 地圖
+  OK  1400628B5  mov edx,0x70                                               70h        一格 70h
+  OK  1400628E0  mov edx,0x2                                                2          鎖的資料一格 2
+  OK  1400628FE  mov edx,0x18                                               18h        出口一格 18h
+  OK  14006305D  mov BYTE PTR [rbx+0x69],0x1                                +69        走過了
+  OK  140095746  mov BYTE PTR [rcx+0x4],dl                                  +0C        門開著
+  OK  140083F29  or DWORD PTR [rip+0xc0f15],eax # 0x140144e44               144E44     手上的鑰匙
+== 任務
+  OK  140009D8A  add DWORD PTR [rax+0x30],esi                               +30        時間
+  OK  1400840E4  mov DWORD PTR [rip+0xc0d8e],edx # 0x140144e78              +38        過關狀態寫成 2
+  OK  14004A4B3  lea rcx,[rbx+0x220]                                        +220       目標陣列
+  OK  14004A4BA  mov edx,0x48                                               48h        一個目標 48h
+  OK  140083EF0  add DWORD PTR [rax+0x44],ecx                               +44        完成數
+== 角色和玩家
+  OK  140083747  mov ecx,DWORD PTR [rax+0x78]                               +78        玩家編號
+  OK  140074FF5  mov DWORD PTR [rcx+0x190],eax                              +190       血量
+  OK  140071EB5  bt eax,0x11                                                bit 11h    友軍 bit 17
+  OK  140074152  bt eax,0x12                                                bit 12h    人質 bit 18
+  OK  14008A430  test DWORD PTR [rbx+0x1a8],0x200000                        200000h    打到會扣分 bit 21
+  OK  14008375B  dec DWORD PTR [rax+0xe8]                                   +E8        命數
+  OK  1400A1571  inc DWORD PTR [rbx+0xf4]                                   +F4        擊殺
+== 敵人 AI
+  OK  140009BD6  sub DWORD PTR [rcx+0x40c],edx                              +40C       計時器遞減
+  OK  140009BFB  mov DWORD PTR [rbx+0x40c],0x4                              4          重設成 4
+  OK  140060BDC  cmp DWORD PTR [rax],0x4                                    4          鑰匙是效果 4
+38 項，0 項對不上
